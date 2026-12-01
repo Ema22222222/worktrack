@@ -183,7 +183,11 @@ button svg, .btn svg, .item > svg, .pill svg { width: 20px; height: 20px; flex: 
   background: transparent; text-align: left; border-radius: 0; min-height: 60px; width: 100%; font: inherit; color: inherit; justify-content: stretch; }
 .mrow:last-child { border-bottom: 0; }
 .mrow:hover { background: var(--surface-2); border-color: var(--line); }
-.mrow.we { background: var(--surface-2); }
+.mrow.we { background: var(--pause-soft); box-shadow: inset 4px 0 0 var(--pause); }
+.mrow.hol { background: var(--holiday-soft); box-shadow: inset 4px 0 0 var(--holiday); }
+.dtag { display: inline-block; font-size: .68rem; font-weight: 800; letter-spacing: .06em; padding: 1px 6px; border-radius: 999px; vertical-align: 1px; margin-right: 4px; }
+.dtag.hol { background: var(--holiday); color: #fff; }
+.dtag.we { background: var(--pause); color: #fff; }
 .mrow.wkstart { border-top: 2px solid var(--line-strong); }
 .mrow.fut { opacity: .55; }
 .mdate { display: grid; justify-items: center; line-height: 1; }

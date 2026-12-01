@@ -101,13 +101,15 @@ export function render(root, app) {
 
   const rowHtml = (d) => {
     const x = data[d]; const dow = dowOf(d);
-    const cls = ['mrow', dow >= 6 ? 'we' : '', dow === 1 && d !== from ? 'wkstart' : '', d === today ? 'today' : '', d > today ? 'fut' : '', selected.has(d) ? 'sel' : ''].join(' ');
+    const cls = ['mrow', dow >= 6 ? 'we' : '', x.hol ? 'hol' : '', dow === 1 && d !== from ? 'wkstart' : '', d === today ? 'today' : '', d > today ? 'fut' : '', selected.has(d) ? 'sel' : ''].join(' ');
     let main, sub = '', hours = '';
     if (x.shifts.length) {
       const s0 = x.shifts[0].t.start, e1 = x.shifts[x.shifts.length - 1].t.end;
       main = x.shifts.some((c) => c.shift.hoursOnly) ? 'Doar total ore (fără ore exacte)' : `${localTime(s0, app.tz)} – ${x.open ? 'în lucru' : localTime(e1, app.tz)}`;
       sub = [x.shifts[0].location?.name, x.br ? `pauză ${fmtHM(x.br)}` : 'fără pauză', x.hol ? `Sărbătoare: ${x.hol.name}` : '', ...x.acts].filter(Boolean).join(' · ');
       hours = `<b>${fmtHM(x.eff)}</b>${x.ot > 0 ? `<em class="extra">+${fmtHM(x.ot)} extra</em>` : ''}`;
+      if (x.hol) main = `<span class="dtag hol">FIESTA</span> ${main}`;
+      else if (dow >= 6) main = `<span class="dtag we">${dow === 6 ? 'SÂMBĂTĂ' : 'DUMINICĂ'}</span> ${main}`;
     } else if (x.abs.length) {
       const a0 = x.abs[0];
       main = esc(ABSENCE_TYPES[a0.type] || 'Liber'); sub = a0.note || '';

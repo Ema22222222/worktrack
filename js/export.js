@@ -45,16 +45,16 @@ export async function toXLSX(report) {
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
 }
 
-let fontB64 = null;
-async function font() {
-  if (fontB64) return fontB64;
-  const r = await fetch('fonts/DejaVuSans.ttf');
+const fontCache = {};
+async function font(file = 'DejaVuSans.ttf') {
+  if (fontCache[file]) return fontCache[file];
+  const r = await fetch('fonts/' + file);
   if (!r.ok) throw new Error('Fontul pentru PDF nu s-a putut încărca.');
   const buf = new Uint8Array(await r.arrayBuffer());
   let s = ''; const CH = 0x8000;
   for (let i = 0; i < buf.length; i += CH) s += String.fromCharCode.apply(null, buf.subarray(i, i + CH));
-  fontB64 = btoa(s);
-  return fontB64;
+  fontCache[file] = btoa(s);
+  return fontCache[file];
 }
 
 export async function toPDF(report) {
@@ -68,7 +68,9 @@ export async function toPDF(report) {
   const f = await font();
   doc.addFileToVFS('DejaVuSans.ttf', f);
   doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal');
-  doc.addFont('DejaVuSans.ttf', 'DejaVu', 'bold');
+  let fb = null; try { fb = await font('DejaVuSans-Bold.ttf'); } catch { /* fără bold: se folosește fontul normal */ }
+  if (fb) { doc.addFileToVFS('DejaVuSans-Bold.ttf', fb); doc.addFont('DejaVuSans-Bold.ttf', 'DejaVu', 'bold'); }
+  else doc.addFont('DejaVuSans.ttf', 'DejaVu', 'bold');
   doc.setFont('DejaVu', 'normal');
   const W = doc.internal.pageSize.getWidth();
   doc.setFontSize(15); doc.text(report.title, 14, 16);
@@ -91,7 +93,17 @@ export async function toPDF(report) {
       footStyles: { fillColor: [232, 238, 233], textColor: 20, fontStyle: 'normal' },
       columnStyles: Object.fromEntries(sec.columns.map((c, i) => [i, c.num ? { halign: 'right' } : {}])),
       margin: { left: 12, right: 12 },
-      didParseCell: (d) => { if (sec.columns[d.column.index]?.num) d.cell.styles.halign = 'right'; },
+      didParseCell: (d) => {
+        if (sec.columns[d.column.index]?.num) d.cell.styles.halign = 'right';
+        // Rânduri evidențiate (foaia pentru birou): fiesta, sâmbătă/duminică, zi liberă din ore extra.
+        const hl = d.section === 'body' && sec.rows[d.row.index]?._hl;
+        const HL = { fiesta: [253, 222, 205], weekend: [255, 241, 204], libre: [219, 234, 250] };
+        if (hl && HL[hl]) {
+          d.cell.styles.fillColor = HL[hl];
+          const k = sec.columns[d.column.index]?.key;
+          if (k === 'dia' || k === 'extra') d.cell.styles.fontStyle = 'bold';
+        }
+      },
       didDrawPage: () => {
         doc.setFontSize(7); doc.setTextColor(120);
         doc.text(report.footer ? report.footer(doc.internal.getNumberOfPages()) : `WorkTrack Pro Max · generat ${new Date().toLocaleString('ro-RO')} · pagina ${doc.internal.getNumberOfPages()}`, 12, doc.internal.pageSize.getHeight() - 6);

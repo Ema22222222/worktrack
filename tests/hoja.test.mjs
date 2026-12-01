@@ -41,7 +41,14 @@ const obsText = (r) => r.observaciones.join('\n');
 
 t('1. Lună fără zile libere/plăți: fără Observaciones, doar TOTAL HORAS EXTRA', () => {
   const r = buildHoja(appOf(base()), '2026-11');
-  eq(r.observaciones.length, 0); eq(r.summaryLines.length, 1); eq(r.summaryLines[0].text, 'TOTAL HORAS EXTRA = 15 h');
+  eq(r.observaciones.length, 0); eq(r.summaryLines.filter((l) => l.size !== 8).length, 1); eq(r.summaryLines[0].text, 'TOTAL HORAS EXTRA = 15 h');
+});
+t('1b. Fiesta și sâmbătă evidențiate + legendă', () => {
+  const r = buildHoja(appOf(base()), '2026-11');
+  const hl = Object.fromEntries(r.sections[0].rows.filter((x) => x._hl).map((x) => [x.fecha, x._hl]));
+  eq(hl['02.11.2026'], 'fiesta');
+  if (!r.summaryLines.some((l) => l.size === 8 && /fiesta/.test(l.text))) throw new Error('lipsește legenda');
+  eq(r.sections[0].rows.filter((x) => !x._hl).every((x) => !/SÁBADO|DOMINGO|FIESTA/.test(x.dia)), true);
 });
 t('2. Zi liberă din ore extra acoperită: rând clar + observație + sold corect', () => {
   const st = base(); st.absences.push({ id: 'a1', type: 'recuperare', from: '2026-11-09', to: '2026-11-09', minutes: 600 });

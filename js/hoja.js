@@ -31,7 +31,7 @@ export function buildHoja(app, month, { employerId } = {}) {
       const a0 = abs[0];
       const fromBank = (a0.type === 'recuperare' || a0.type === 'compensatoriu') && Number(a0.minutes) > 0;
       const horario = fromBank ? `LIBRE – COMPENSA ${fmtN(h(a0.minutes))} h EXTRA` : (AUS[a0.type] || 'LIBRE');
-      rows.push({ n: ++n, fecha, dia: DIAS[dowOf(d)], horario, pausa: '', total: '', extra: '', lugar: '' });
+      rows.push({ n: ++n, fecha, dia: DIAS[dowOf(d)], horario, pausa: '', total: '', extra: '', lugar: '', _hl: fromBank ? 'libre' : null });
       continue;
     }
     const eff = shifts.reduce((t, c) => t + c.t.effMin, 0);
@@ -43,7 +43,7 @@ export function buildHoja(app, month, { employerId } = {}) {
       : shifts.flatMap((c) => c.t.effIntervals.map(([s, e]) => `${localTime(s, app.tz)}–${localTime(e, app.tz)}`)).join(' | ');
     const lugar = [...new Set(shifts.map((c) => c.location?.name || fallbackPlace).filter(Boolean))].join(', ');
     if (lugar) places.add(lugar);
-    rows.push({ n: ++n, fecha, dia: DIAS[dowOf(d)] + (hol ? ' (FIESTA)' : ''), horario, pausa: br ? h(br) : '', total: h(eff), extra: ot ? h(ot) : '', lugar });
+    rows.push({ n: ++n, fecha, dia: DIAS[dowOf(d)] + (hol ? ' (FIESTA)' : ''), horario, pausa: br ? h(br) : '', total: h(eff), extra: ot ? h(ot) : '', lugar, _hl: hol ? 'fiesta' : dowOf(d) >= 6 ? 'weekend' : null });
   }
   const emp = employerId ? app.store.get(employerId) : app.store.get(app.activeContract()?.employerId);
   const worker = app.settings().workerName || '';
@@ -88,6 +88,7 @@ export function buildHoja(app, month, { employerId } = {}) {
     subtitle: '', locale: 'es-ES', orientation: 'portrait', fontSize: 9.5, theme: 'grid',
     footer: (p) => `Página ${p}`,
     summaryLines: [{ text: `TOTAL HORAS EXTRA = ${fmt(h(extMin))} h`, size: 15 },
+      ...(rows.some((r) => r._hl) ? [{ text: [rows.some((r) => r._hl === 'fiesta') && 'Naranja: fiesta', rows.some((r) => r._hl === 'weekend') && 'amarillo: sábado / domingo', rows.some((r) => r._hl === 'libre') && 'azul: día libre compensado'].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase()) + '.', size: 8 }] : []),
       ...(obs.length ? [{ text: ' ', size: 4 }, { text: 'OBSERVACIONES', size: 11 }, ...obs.map((t) => ({ text: t, size: 9.5 }))] : [])],
     observaciones: obs,
     sections: [{ title: 'Horas', sheet: `${MESES[m - 1]} ${y}`, columns, rows,
