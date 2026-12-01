@@ -82,6 +82,7 @@ async function editReminders(app) {
       { name: 'breakPrompt', label: 'Memento la ora pauzei', type: 'checkbox', value: r.breakPrompt !== false, full: true },
       { name: 'leadMin', label: 'Notificarea vine cu câte minute înainte (0 = la ora exactă)', type: 'number', value: r.leadMin ?? 5 },
       { name: 'snapMin', label: 'Butoanele trec ora din program dacă apeși cu cel mult atâtea minute înainte/după (0 = ora exactă apăsată)', type: 'number', value: app.settings().snapMin ?? 30 },
+      { name: 'roundMin', label: 'Celelalte ore se rotunjesc la (minute: 15 = sfert de oră, 0 = la minut)', type: 'number', value: app.settings().roundMin ?? 15 },
       { name: 'startLateMin', label: 'Dacă nu e la ora exactă: am uitat să încep, după câte minute', type: 'number', value: r.startLateMin },
       { name: 'breakLongMin', label: 'Am uitat să închei pauza: după câte minute', type: 'number', value: r.breakLongMin },
       { name: 'endLateMin', label: 'Dacă nu e la ora exactă: am uitat să închei ziua, după câte minute', type: 'number', value: r.endLateMin },
@@ -92,8 +93,8 @@ async function editReminders(app) {
     ],
   });
   if (!vals) return;
-  const { snapMin, ...rem } = vals;
-  app.saveSettings({ reminders: rem, snapMin: Math.max(0, Math.min(60, Number(snapMin) || 0)) }); toast('Remindere salvate.'); app.refresh();
+  const { snapMin, roundMin, ...rem } = vals;
+  app.saveSettings({ reminders: rem, snapMin: Math.max(0, Math.min(60, Number(snapMin) || 0)), roundMin: [0, 5, 10, 15, 30].includes(Number(roundMin)) ? Number(roundMin) : 15 }); toast('Remindere salvate.'); app.refresh();
 }
 
 // ---------- Jurnal de audit ----------

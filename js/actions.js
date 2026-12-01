@@ -35,12 +35,18 @@ export function planTimes(app, date) {
   return { start: mk(s.usualStart), breakStart: bs, breakEnd: bs != null ? bs + Number(s.breakMin) * 60000 : null, end: mk(s.usualEnd) };
 }
 /** Dacă ai apăsat aproape de ora din program (± câteva minute, din Setări), se trece ora din program. */
+/** Orele care nu sunt lângă program se rotunjesc la cel mai apropiat sfert de oră (05:58 → 06:00). */
+export function roundQ(app, at) {
+  const q = Number(app.settings().roundMin ?? 15);
+  const step = (q > 0 ? q : 1) * 60000;
+  return Math.round(at / step) * step;
+}
 export function snapTime(app, at, kind, date = localDate(at, app.tz)) {
   at = Math.round(at / 60000) * 60000; // fără secunde
   const tol = Number(app.settings().snapMin ?? 30);
-  if (!(tol > 0)) return at;
+  if (!(tol > 0)) return roundQ(app, at);
   const p = planTimes(app, date)[kind];
-  return p != null && Math.abs(at - p) <= tol * 60000 ? p : at;
+  return p != null && Math.abs(at - p) <= tol * 60000 ? p : roundQ(app, at);
 }
 /**
  * Potrivește toată ziua pe programul tău: fără secunde, iar orele aflate la cel mult `snapMin` minute
@@ -55,18 +61,21 @@ export function normalizeShift(app, sh) {
   const P = planTimes(app, date);
   const r = (iso) => (iso ? Math.round(Date.parse(iso) / 60000) * 60000 : null);
   const near = (t, p) => tol > 0 && p != null && t != null && Math.abs(t - p) <= tol;
+  const q = (t) => (t == null ? t : roundQ(app, t));
   const s0 = r(sh.start), e0 = r(sh.end);
-  let start = near(s0, P.start) ? P.start : s0;
-  let end = near(e0, P.end) ? P.end : e0;
+  let start = near(s0, P.start) ? P.start : q(s0);
+  let end = near(e0, P.end) ? P.end : q(e0);
   if (end != null && end <= start) { start = s0; end = e0; }
   const breaks = (sh.breaks || []).map((b) => {
     if (b.deleted) return b;
     let bs = r(b.start), be = r(b.end);
-    if (near(bs, P.breakStart)) bs = P.breakStart;
+    bs = near(bs, P.breakStart) ? P.breakStart : q(bs);
+    let snapped = false;
     if (be != null && P.breakStart != null) {
       const target = bs === P.breakStart ? P.breakEnd : bs + (P.breakEnd - P.breakStart);
-      if (near(be, target)) be = target;
+      if (near(be, target)) { be = target; snapped = true; }
     }
+    if (!snapped) be = q(be);
     bs = Math.max(bs, start); if (end != null) bs = Math.min(bs, end);
     if (be != null) { be = Math.max(be, bs); if (end != null) be = Math.min(be, end); }
     return { ...b, start: toIso(bs), end: be != null ? toIso(be) : b.end };
@@ -131,8 +140,8 @@ export function breakEnd(app, { at = Date.now(), snap = false } = {}) {
     const st0 = Date.parse(ob.start);
     if (tol > 0 && P.breakStart != null) {
       const target = Math.abs(st0 - P.breakStart) <= tol ? P.breakEnd : st0 + (P.breakEnd - P.breakStart);
-      if (Math.abs(at - target) <= tol) at = target;
-    }
+      if (Math.abs(at - target) <= tol) at = target; else at = roundQ(app, at);
+    } else at = roundQ(app, at);
   }
   at = Math.max(at, Date.parse(ob.start));
   const breaks = sh.breaks.map((b) => (b === ob ? { ...b, end: toIso(at), ...(Math.abs(pressed - at) >= 60000 ? { pressedEnd: toIso(pressed) } : {}) } : b));
