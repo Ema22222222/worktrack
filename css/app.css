@@ -332,3 +332,7 @@ details > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .fiesta-bar small { color: var(--muted); font-size: .8rem; }
 .fiesta-bar.on { border-style: solid; background: var(--holiday-soft); }
 .fiesta-bar.on b { color: var(--holiday); }
+.fiesta-wrap { display: flex; gap: 8px; align-items: stretch; }
+.fiesta-wrap .fiesta-bar { flex: 1; min-width: 0; }
+.fiesta-other { flex: none; white-space: nowrap; align-self: stretch; }
+#fiesta.fiesta-bar { margin-top: 2px; }

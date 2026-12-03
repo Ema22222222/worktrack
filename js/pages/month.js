@@ -49,6 +49,47 @@ export async function toggleFiesta(app, date, ctx) {
   return true;
 }
 
+/** Contextul pentru sărbători: locul obișnuit (țară/regiune/localitate), altfel contractul. */
+export function fiestaCtx(app, placeId = defaultPlace(app)) {
+  const c = app.activeContract() || {};
+  const l = placeId && app.store.get(placeId);
+  return l && l.country ? { ...c, country: l.country, region: l.region || '', locality: l.locality || '' } : c;
+}
+
+/** Fereastra „Fiesta”: alegi orice zi și o marchezi / confirmi / anulezi; vezi fiestele lunii. */
+export async function fiestaDialog(app, date = app.today()) {
+  const ctx = fiestaCtx(app);
+  let d = date;
+  const listHtml = () => {
+    const m = d.slice(0, 7);
+    const hs = app.state().holidays.filter((h) => !h.deleted && h.status !== 'respinsa' && h.date.startsWith(m)).filter((h) => holidayFor(app.state(), ctx, h.date)?.id === h.id).sort((a, b) => a.date.localeCompare(b.date));
+    return hs.length ? `<div class="list">${hs.map((h) => `<button type="button" class="item click" data-hd="${h.date}" style="width:100%;text-align:left"><div class="grow"><b>${esc(fmtDate(h.date, { long: true }))}</b><div class="small muted">${esc(h.name)} · ${h.status === 'confirmata' ? '<span style="color:var(--holiday)">fiesta confirmată</span>' : 'în calendar, neconfirmată'}</div></div>${icon('chev')}</button>`).join('')}</div>`
+      : '<p class="small muted">Nicio fiesta în luna asta.</p>';
+  };
+  const barHtml = () => { const h = holidayFor(app.state(), ctx, d); const on = h && h.status === 'confirmata';
+    return `<button type="button" class="fiesta-bar${on ? ' on' : ''}" id="fd-tog">${icon('star')}<span>${on ? `<b>Fiesta: ${esc(h.name)}</b><small>toate orele din ziua asta sunt extra · atinge ca să anulezi</small>` : h ? `<b>${esc(h.name)}</b><small>în calendar, dar neconfirmată · atinge ca să confirmi</small>` : '<b>Marchează ca fiesta</b><small>toate orele din ziua asta devin extra</small>'}</span></button>`; };
+  await openDialog({
+    title: 'Fiesta / sărbătoare',
+    body: `<label class="f">Ziua<input type="date" id="fd-date" value="${d}"></label>
+      <div id="fd-bar">${barHtml()}</div>
+      <div class="f"><span class="label" id="fd-mt">Fiestele din ${esc(monthName(+d.slice(5, 7)))}</span><div id="fd-list">${listHtml()}</div></div>`,
+    actions: [{ label: 'Gata', cls: 'btn-primary', value: true }],
+    onMount: (api) => {
+      const el = api.el;
+      const draw = () => {
+        el.querySelector('#fd-bar').innerHTML = barHtml();
+        el.querySelector('#fd-list').innerHTML = listHtml();
+        el.querySelector('#fd-mt').textContent = `Fiestele din ${monthName(+d.slice(5, 7))}`;
+        el.querySelector('#fd-tog').onclick = async () => { if (await toggleFiesta(app, d, ctx)) draw(); };
+        el.querySelectorAll('[data-hd]').forEach((b) => { b.onclick = () => { d = b.dataset.hd; el.querySelector('#fd-date').value = d; draw(); }; });
+      };
+      el.querySelector('#fd-date').addEventListener('change', (e) => { if (e.target.value) { d = e.target.value; draw(); } });
+      draw();
+    },
+  });
+  app.refresh();
+}
+
 export function buildDay(app, date, { start, end, breakStart, breakEnd }) {
   const s = zonedToUtc(date, start, app.tz);
   let e = zonedToUtc(date, end, app.tz);
@@ -167,6 +208,7 @@ export function render(root, app) {
     ${!selecting ? `<a class="stdbar" href="#compensatorii" style="text-decoration:none;color:inherit"><span>Sold ore extra (toate lunile): <b style="color:${bank.balance < 0 ? 'var(--bad)' : 'var(--action-ink)'}">${fmtHM(bank.balance)}</b></span><span class="small">Vezi soldul ${icon('chev')}</span></a>` : ''}
     ${worked && !selecting ? payCard(app, month, days, data, T, bank) : ''}
     <div class="stdbar"><span>Programul tău: <b>${std.start}–${std.end}</b>${std.breakMin ? `, pauză <b>${std.breakStart}–${std.breakEnd}</b>` : ''} · normă <b>${fmtHM(std.normMin)}</b> → zi standard = <b>${fmtHM(buildDay(app, from, std).effMin || 0)}</b></span><button class="btn-sm btn-ghost" id="std">${icon('edit')} Modifică</button></div>
+    ${selecting ? '' : (() => { const fc = fiestaCtx(app); const fs = days.filter((d) => holidayFor(app.state(), fc, d)?.status === 'confirmata'); return `<button type="button" class="fiesta-bar" id="fiesta">${icon('star')}<span><b>Fiesta / sărbătoare</b><small>${fs.length ? `${fs.length === 1 ? 'o fiesta' : fs.length + ' fieste'} luna asta: ${fs.map((d) => +d.slice(8)).join(', ')} · atinge ca să marchezi altă zi` : 'atinge ca să marchezi o zi ca fiesta'}</small></span></button>`; })()}
     ${selecting ? '' : `<div class="row"><button class="btn-action" id="fill">${icon('check')} Completează zilele cu programul standard</button></div>`}
     ${selecting || !worked ? '' : `<div class="row"><button class="btn-primary" id="hoja">${icon('dl')} PDF pentru birou (în spaniolă)</button><button class="btn-sm" id="hojax">${icon('dl')} Excel</button></div>`}
   </div>
@@ -201,6 +243,7 @@ export function render(root, app) {
   root.querySelectorAll('[data-payid]').forEach((b) => { b.onclick = () => editPayment(app, b.dataset.payid); });
   root.querySelector('#hoja')?.addEventListener('click', (e) => { e.currentTarget.disabled = true; exportHoja(app, month, 'pdf').finally(() => { const b = root.querySelector('#hoja'); if (b) b.disabled = false; }); });
   root.querySelector('#hojax')?.addEventListener('click', () => exportHoja(app, month, 'xlsx'));
+  root.querySelector('#fiesta')?.addEventListener('click', () => fiestaDialog(app, today.startsWith(month) ? today : month + '-01'));
   root.querySelector('#fill')?.addEventListener('click', () => { selecting = true; selected = new Set(); root._preselected = false; app.refresh(); });
   root.querySelector('#cancel')?.addEventListener('click', () => { selecting = false; selected = new Set(); app.refresh(); });
   root.querySelector('#none')?.addEventListener('click', () => { selected = new Set(); root._preselected = true; app.refresh(); });
