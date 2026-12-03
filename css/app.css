@@ -325,14 +325,8 @@ details > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .seg button.on[data-pay$="platit"] { background: var(--ok); color: var(--surface); }
 .seg button.on[data-pay$="asteptare"] { background: var(--bad); color: var(--surface); }
 
-/* Buton „Azi e fiesta?” pe pagina Azi */
-.fiesta-bar { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--holiday); background: var(--surface); color: var(--fg); min-height: 56px; }
-.fiesta-bar svg { color: var(--holiday); flex: none; width: 22px; height: 22px; }
-.fiesta-bar span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.fiesta-bar small { color: var(--muted); font-size: .8rem; }
-.fiesta-bar.on { border-style: solid; background: var(--holiday-soft); }
-.fiesta-bar.on b { color: var(--holiday); }
-.fiesta-wrap { display: flex; gap: 8px; align-items: stretch; }
-.fiesta-wrap .fiesta-bar { flex: 1; min-width: 0; }
-.fiesta-other { flex: none; white-space: nowrap; align-self: stretch; }
-#fiesta.fiesta-bar { margin-top: 2px; }
+/* Buton mic „Fiesta” */
+.fpill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--holiday); background: transparent; color: var(--holiday); font-weight: 700; font-size: .88rem; }
+.fpill svg { width: 16px; height: 16px; }
+.fpill.on { background: var(--holiday); color: #fff; }
+.fiesta-row { display: flex; justify-content: center; margin-top: -2px; }

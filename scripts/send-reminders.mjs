@@ -39,6 +39,8 @@ export function evaluate(state, now) {
 
   if (!open && !todays.length && workday && !absent && !hol) {
     const late = zonedToUtc(today, start, tz) + (rc.fixedTimes ? 0 : rc.startLateMin) * 60000 - lead;
+    const again = zonedToUtc(today, start, tz) + (Number(rc.startAgainMin ?? 15)) * 60000;
+    if (rc.fixedTimes && rc.startAgainMin !== 0 && now >= again && now < again + 4 * 3600000) add(`start2|${today}`, 'Încă n-ai pornit programul', `E trecut de ${start}. Apasă START MUNCĂ (se trece ${start} dacă ai început la ora obișnuită) sau marchează zi liberă.`);
     if (now >= late && now < late + 4 * 3600000) add(`start|${today}`, `${start} – începe programul${soon}`, `Apasă START MUNCĂ în WorkTrack. Dacă apeși între ${localTime(zonedToUtc(today, start, tz) - 10 * 60000, tz)} și ${localTime(zonedToUtc(today, start, tz) + 10 * 60000, tz)}, se trece ${start}.`);
     const evening = zonedToUtc(today, end, tz) + 30 * 60000;
     if (rc.eveningMissing && now >= evening && now < evening + 2 * 3600000) add(`missing|${today}`, 'Nu ai trecut ziua de azi', 'Deschide WorkTrack și pune programul de azi (sau marchează zi liberă).');

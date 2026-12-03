@@ -67,7 +67,8 @@ export async function fiestaDialog(app, date = app.today()) {
       : '<p class="small muted">Nicio fiesta în luna asta.</p>';
   };
   const barHtml = () => { const h = holidayFor(app.state(), ctx, d); const on = h && h.status === 'confirmata';
-    return `<button type="button" class="fiesta-bar${on ? ' on' : ''}" id="fd-tog">${icon('star')}<span>${on ? `<b>Fiesta: ${esc(h.name)}</b><small>toate orele din ziua asta sunt extra · atinge ca să anulezi</small>` : h ? `<b>${esc(h.name)}</b><small>în calendar, dar neconfirmată · atinge ca să confirmi</small>` : '<b>Marchează ca fiesta</b><small>toate orele din ziua asta devin extra</small>'}</span></button>`; };
+    return `<div class="row" style="align-items:center"><button type="button" class="fpill${on ? ' on' : ''}" id="fd-tog">${icon('star')} ${on ? 'Fiesta' : h ? 'Confirmă fiesta' : 'Marchează fiesta'}</button>
+      <span class="small muted">${on ? `${esc(h.name)} · toate orele sunt extra` : h ? `${esc(h.name)} · în calendar, neconfirmată` : 'zi obișnuită'}</span></div>`; };
   await openDialog({
     title: 'Fiesta / sărbătoare',
     body: `<label class="f">Ziua<input type="date" id="fd-date" value="${d}"></label>
@@ -208,8 +209,8 @@ export function render(root, app) {
     ${!selecting ? `<a class="stdbar" href="#compensatorii" style="text-decoration:none;color:inherit"><span>Sold ore extra (toate lunile): <b style="color:${bank.balance < 0 ? 'var(--bad)' : 'var(--action-ink)'}">${fmtHM(bank.balance)}</b></span><span class="small">Vezi soldul ${icon('chev')}</span></a>` : ''}
     ${worked && !selecting ? payCard(app, month, days, data, T, bank) : ''}
     <div class="stdbar"><span>Programul tău: <b>${std.start}–${std.end}</b>${std.breakMin ? `, pauză <b>${std.breakStart}–${std.breakEnd}</b>` : ''} · normă <b>${fmtHM(std.normMin)}</b> → zi standard = <b>${fmtHM(buildDay(app, from, std).effMin || 0)}</b></span><button class="btn-sm btn-ghost" id="std">${icon('edit')} Modifică</button></div>
-    ${selecting ? '' : (() => { const fc = fiestaCtx(app); const fs = days.filter((d) => holidayFor(app.state(), fc, d)?.status === 'confirmata'); return `<button type="button" class="fiesta-bar" id="fiesta">${icon('star')}<span><b>Fiesta / sărbătoare</b><small>${fs.length ? `${fs.length === 1 ? 'o fiesta' : fs.length + ' fieste'} luna asta: ${fs.map((d) => +d.slice(8)).join(', ')} · atinge ca să marchezi altă zi` : 'atinge ca să marchezi o zi ca fiesta'}</small></span></button>`; })()}
-    ${selecting ? '' : `<div class="row"><button class="btn-action" id="fill">${icon('check')} Completează zilele cu programul standard</button></div>`}
+    ${selecting ? '' : (() => { const fc = fiestaCtx(app); const fs = days.filter((d) => holidayFor(app.state(), fc, d)?.status === 'confirmata');
+      return `<div class="row"><button class="btn-action" id="fill">${icon('check')} Completează zilele cu programul standard</button><button type="button" class="fpill${fs.length ? ' on' : ''}" id="fiesta">${icon('star')} ${fs.length ? `Fiesta: ${fs.map((d) => +d.slice(8)).join(', ')}` : 'Fiesta'}</button></div>`; })()}
     ${selecting || !worked ? '' : `<div class="row"><button class="btn-primary" id="hoja">${icon('dl')} PDF pentru birou (în spaniolă)</button><button class="btn-sm" id="hojax">${icon('dl')} Excel</button></div>`}
   </div>
   <div class="mlist${selecting ? ' selecting' : ''}">${days.map(rowHtml).join('')}</div>

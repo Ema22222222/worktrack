@@ -9,6 +9,14 @@ on:
         description: 'Trimite o notificare de test administratorului'
         type: boolean
         default: false
+      loop:
+        description: 'Rulare lungă (verifică la 5 minute)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write
 
 concurrency:
   group: reminders
@@ -17,7 +25,7 @@ concurrency:
 jobs:
   send:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,5 +40,12 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TZ: UTC
           WT_DEBUG: '1'
-          WT_LOOP_MIN: ${{ github.event_name == 'schedule' && '58' || '0' }}
+          WT_LOOP_MIN: ${{ (github.event_name == 'schedule' || (inputs.loop && !inputs.test)) && '330' || '0' }}
           WT_TEST_PUSH: ${{ inputs.test && '1' || '' }}
+      # GitHub pornește rulările programate doar la ~2 ore. Ca să nu rămână goluri, la final pornim imediat următoarea rulare.
+      - name: Pornește următoarea verificare
+        if: ${{ always() && !inputs.test && !cancelled() }}
+        run: gh workflow run reminders.yml --ref main -f loop=true -f test=false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
