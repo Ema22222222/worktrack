@@ -23,6 +23,32 @@ export function fmtHM(min) {
 }
 
 /** Construiește intervalele unei zile din ore „HH:MM” (sfârșitul poate trece de miezul nopții). */
+/**
+ * Fiesta pentru o zi: dacă nu e → o creează (confirmată); dacă e în calendar dar neconfirmată → o confirmă;
+ * dacă e confirmată → întreabă și o anulează. ctx = { country, region, locality } (contractul sau locul). Întoarce true dacă s-a schimbat ceva.
+ */
+export async function toggleFiesta(app, date, ctx) {
+  const c = ctx || app.activeContract() || {};
+  const h = holidayFor(app.state(), c, date);
+  if (h && h.status !== 'confirmata') {
+    app.store.put('holiday', { id: h.id, status: 'confirmata' }, { reason: 'Confirmată de tine (fiesta)', undoable: false });
+    toast(`${h.name}: confirmată. Toate orele din ${fmtDate(date)} sunt extra.`);
+    return true;
+  }
+  if (h) {
+    const r = await confirmDialog(`Anulezi sărbătoarea „${esc(h.name)}” din ${fmtDate(date)}? Orele din ziua asta se vor calcula ca într-o zi normală.`, { okLabel: 'Anulează sărbătoarea' });
+    if (!r) return false;
+    if (h.source === 'Marcat de tine în pontaj' || h.source === 'Marcat de tine') app.store.remove(h.id, 'Anulată de tine');
+    else app.store.put('holiday', { id: h.id, status: 'respinsa' }, { reason: 'Anulată de tine', undoable: false });
+    return true;
+  }
+  const where = c.locality || c.region || '';
+  app.store.put('holiday', { date, name: `Fiesta${where ? ' ' + where : ''}`, country: c.country || 'ES', scope: c.locality ? 'local' : c.region ? 'regional' : 'national',
+    region: c.region || '', locality: c.locality || '', status: 'confirmata', source: 'Marcat de tine' }, { reason: 'Marcat ca fiesta', undoable: false });
+  toast(`${fmtDate(date)} marcată fiesta: toate orele sunt extra.`);
+  return true;
+}
+
 export function buildDay(app, date, { start, end, breakStart, breakEnd }) {
   const s = zonedToUtc(date, start, app.tz);
   let e = zonedToUtc(date, end, app.tz);
@@ -264,8 +290,8 @@ export async function dayDialog(app, date) {
     if (!std.workDays.includes(dowOf(date)) && sched.offDayAllOvertime) return 0;
     return std.normMin;
   };
-  const fiestaHtml = () => { const h = fiestaNow();
-    return `<button type="button" class="pchip${h ? ' on' : ''}" id="dd-fiesta" aria-pressed="${!!h}">${icon('star')}<span>${h ? esc(h.name) : 'Fiesta / sărbătoare'}<small>${h ? (sched.holidayAllOvertime ? 'toate orele sunt extra · atinge ca să anulezi' : 'zi de sărbătoare · atinge ca să anulezi') : 'atinge dacă azi a fost fiesta'}</small></span></button>`; };
+  const fiestaHtml = () => { const h = fiestaNow(); const ok = h && h.status === 'confirmata';
+    return `<button type="button" class="pchip${ok ? ' on' : ''}" id="dd-fiesta" aria-pressed="${!!ok}">${icon('star')}<span>${h ? esc(h.name) : 'Fiesta / sărbătoare'}<small>${ok ? (sched.holidayAllOvertime ? 'toate orele sunt extra · atinge ca să anulezi' : 'zi de sărbătoare · atinge ca să anulezi') : h ? 'în calendar, dar neconfirmată · atinge ca să o confirmi' : 'atinge dacă azi a fost fiesta'}</small></span></button>`; };
   const body = `
     <div class="f"><span class="label">Zi de sărbătoare?</span><div id="dd-fiesta-box">${fiestaHtml()}</div></div>
     ${x.abs.length ? `<p class="note info small">Marcat: <b>${esc(ABSENCE_TYPES[x.abs[0].type] || 'liber')}</b>. <button class="btn-sm" id="dd-unabs">Elimină</button></p>` : ''}
@@ -298,20 +324,7 @@ export async function dayDialog(app, date) {
       const el = api.el; preview(el);
       const drawFiesta = () => {
         el.querySelector('#dd-fiesta-box').innerHTML = fiestaHtml();
-        el.querySelector('#dd-fiesta').onclick = async () => {
-          const h = fiestaNow();
-          if (h) {
-            const r = await confirmDialog(`Anulezi sărbătoarea „${esc(h.name)}” din ${fmtDate(date)}?`, { okLabel: 'Anulează sărbătoarea' });
-            if (!r) return;
-            app.store.remove(h.id, 'Anulată din pontajul lunar');
-          } else {
-            const c = ctxFor(place) || {};
-            const where = c.locality || c.region || '';
-            app.store.put('holiday', { date, name: `Fiesta${where ? ' ' + where : ''}`, country: c.country || 'ES', scope: c.locality ? 'local' : c.region ? 'regional' : 'national',
-              region: c.region || '', locality: c.locality || '', status: 'confirmata', source: 'Marcat de tine în pontaj' }, { reason: 'Marcat ca fiesta din pontajul lunar', undoable: false });
-          }
-          drawFiesta(); preview(el);
-        };
+        el.querySelector('#dd-fiesta').onclick = async () => { if (await toggleFiesta(app, date, ctxFor(place))) { drawFiesta(); preview(el); } };
       };
       drawFiesta();
       bindPlaceChips(app, el.querySelector('#dd-place'), place, (id) => { place = id; drawFiesta(); preview(el); });

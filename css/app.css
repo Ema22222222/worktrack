@@ -324,3 +324,11 @@ details > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .payrow b { font-family: var(--font-display); font-stretch: 115%; font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .seg button.on[data-pay$="platit"] { background: var(--ok); color: var(--surface); }
 .seg button.on[data-pay$="asteptare"] { background: var(--bad); color: var(--surface); }
+
+/* Buton „Azi e fiesta?” pe pagina Azi */
+.fiesta-bar { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--holiday); background: var(--surface); color: var(--fg); min-height: 56px; }
+.fiesta-bar svg { color: var(--holiday); flex: none; width: 22px; height: 22px; }
+.fiesta-bar span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fiesta-bar small { color: var(--muted); font-size: .8rem; }
+.fiesta-bar.on { border-style: solid; background: var(--holiday-soft); }
+.fiesta-bar.on b { color: var(--holiday); }

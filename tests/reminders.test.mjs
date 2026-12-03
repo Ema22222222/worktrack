@@ -34,4 +34,6 @@ t('Fără pauză în program: nu întreabă de pauză', () => { const s = open()
 t('Pauza dezactivată din setări', () => { const s = open(); s.settings.reminders = { breakPrompt: false }; eq(keys(s, at('12:30')), []); });
 t('Zi completată dimineața (închisă): nimic toată ziua', () => { const s = base(); s.shifts.push({ id: 'S', employerId: 'E', contractId: 'C', start: toIso(at('08:00')), end: toIso(at('20:00')), breaks: [{ id: 'b', start: toIso(at('12:00')), end: toIso(at('13:00')) }] }); for (const h of ['08:15', '12:00', '13:00', '20:15', '20:30']) eq(keys(s, at(h)), []); });
 t('Pauză începută 12:20: memento tot la 12:55', () => eq(keys(open([{ id: 'b', start: toIso(at('12:20')), end: null }]), at('12:55')), ['break']));
+t('Fiesta locală (Arano): mementoul de start vine', () => { const s = base(); s.holidays = [{ id: 'h', date: D, name: 'Fiesta', country: 'ES', scope: 'local', locality: s.contracts[0].locality || '', status: 'confirmata' }]; eq(keys(s, at('07:55')), ['start']); });
+t('Sărbătoare națională confirmată: liniște', () => { const s = base(); s.holidays = [{ id: 'h', date: D, name: 'Navidad', country: 'ES', scope: 'national', status: 'confirmata' }]; eq(keys(s, at('07:55')), []); });
 console.log(`\n${pass} trecute, ${fail} eșuate`); process.exit(fail ? 1 : 0);

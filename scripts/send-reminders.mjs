@@ -28,7 +28,9 @@ export function evaluate(state, now) {
   const open = state.shifts.filter((x) => x.start && !x.end).sort((a, b) => toMs(b.start) - toMs(a.start))[0];
   const todays = [...R.calc.values()].filter((c) => c.date === today);
   const absent = state.absences.some((a) => a.from <= today && (a.to || a.from) >= today);
-  const hol = holidayFor(state, contract, today);
+  // Fiesta locală/regională: lucrezi des și atunci, deci mementourile rămân. Doar sărbătorile naționale confirmate (Crăciun etc.) sunt liniștite.
+  const h0 = holidayFor(state, contract, today);
+  const hol = h0 && h0.status === 'confirmata' && (h0.scope || 'national') === 'national' ? h0 : null;
   const lead = rc.fixedTimes ? Math.max(0, Number(rc.leadMin) || 0) * 60000 : 0;
   const soon = lead ? ` (în ${Math.round(lead / 60000)} min)` : '';
   const out = [];

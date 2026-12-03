@@ -5,7 +5,8 @@ import { shiftStatus, totalsFor, validateAction, otBank } from '../calc.js';
 import { startWork, breakStart, breakEnd, switchActivity, endWork, addNote, getLocation, normsFor, snapTime, snapNote } from '../actions.js';
 import { setupWizard, editProduction, editShift, standardFor } from '../editors.js';
 import { activeReminders, dismissReminder } from '../reminders.js';
-import { fmtHM, applyStandard, dayDialog } from './month.js';
+import { fmtHM, applyStandard, dayDialog, toggleFiesta } from './month.js';
+import { holidayFor } from '../calc.js';
 import { defaultPlace, bindPlaceChips, nearestPlace } from '../places.js';
 
 const STATUS_TXT = { idle: 'Nu ai început', working: 'Lucrezi', break: 'În pauză', done: 'Zi terminată' };
@@ -49,6 +50,12 @@ export function render(root, app) {
   const evals = focus?.normEvals || [];
   const hol = focus?.slices?.find((s) => s.holiday)?.holiday;
   const reminders = activeReminders(app);
+  // Fiesta azi: după locul zilei (sau locul obișnuit), altfel după contract.
+  const fPlaceId = focus?.shift?.locationId || defaultPlace(app);
+  const fPlace = fPlaceId && app.store.get(fPlaceId);
+  const fCtx = fPlace && fPlace.country ? { ...(contract || {}), country: fPlace.country, region: fPlace.region || '', locality: fPlace.locality || '' } : contract;
+  const hToday = contract ? holidayFor(st, fCtx, dayKey) : null;
+  const fiestaOn = hToday && hToday.status === 'confirmata';
   const cur = app.currencyFor(contract?.employerId);
   const pctNorm = norm ? Math.min(100, (Math.min(T.effMin, norm) / norm) * 100) : 0;
   const stdEndPassed = Date.now() >= zonedToUtc(today, std.end, app.tz) || std.end <= std.start;
@@ -84,6 +91,7 @@ export function render(root, app) {
     </div>
   </section>
   ${actions}
+  ${contract ? `<button type="button" class="fiesta-bar${fiestaOn ? ' on' : ''}" data-act="fiesta">${icon('star')}<span>${fiestaOn ? `<b>Azi e fiesta: ${esc(hToday.name)}</b><small>toate orele de azi sunt extra · atinge ca să anulezi</small>` : hToday ? `<b>Azi e ${esc(hToday.name)}?</b><small>e în calendar, dar neconfirmată · atinge ca să confirmi că e fiesta</small>` : '<b>Azi e fiesta?</b><small>atinge ca să marchezi – toate orele de azi devin extra</small>'}</span></button>` : ''}
   <div class="row">
     ${status !== 'idle' && status !== 'done' ? `<button class="btn-sm" data-act="note">${icon('note')} Observație</button>` : `<button class="btn-sm" data-act="prod">${icon('plus')} Producție</button>`}
     <button class="btn-sm" data-act="manual">${icon('edit')} ${focus ? 'Corectează ziua' : 'Completează ziua manual'}</button>
@@ -107,7 +115,7 @@ export function render(root, app) {
   </section>
   ${focus?.shift?.notes ? `<section class="panel"><h2>Observații</h2><p style="white-space:pre-wrap">${esc(focus.shift.notes)}</p></section>` : ''}`;
 
-  root.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => handle(app, b.dataset.act, { focus, open }); });
+  root.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => (b.dataset.act === 'fiesta' ? toggleFiesta(app, dayKey, fCtx).then((ch) => ch && app.refresh()) : handle(app, b.dataset.act, { focus, open })); });
   root.querySelectorAll('[data-prod]').forEach((b) => { b.onclick = () => editProduction(app, b.dataset.prod); });
   root.querySelectorAll('[data-dis]').forEach((b) => { b.onclick = () => { dismissReminder(b.dataset.dis); app.refresh(); }; });
   root.querySelectorAll('[data-rem]').forEach((b) => { b.onclick = () => reminders.find((r) => r.key === b.dataset.rem)?.run?.(app); });
