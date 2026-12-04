@@ -1,11 +1,11 @@
 // Pagina „Azi”: ce se întâmplă acum, butoanele de pontaj potrivite momentului, rezumatul lunii.
 import { esc, icon, toast, openDialog, pill } from '../ui.js';
-import { fmtDur, fmtMoney, fmtDate, localTime, localDate, toMs, weekStart, addDays, monthStart, monthEnd, zonedToUtc, fmtNum } from '../util.js';
-import { shiftStatus, totalsFor, validateAction, otBank } from '../calc.js';
+import { fmtDur, fmtMoney, fmtDate, localTime, localDate, toMs, weekStart, addDays, monthStart, monthEnd, zonedToUtc, fmtNum, dowOf } from '../util.js';
+import { shiftStatus, totalsFor, validateAction, otBank, resolvePolicy } from '../calc.js';
 import { startWork, breakStart, breakEnd, switchActivity, endWork, addNote, getLocation, normsFor, snapTime, snapNote } from '../actions.js';
 import { setupWizard, editProduction, editShift, standardFor } from '../editors.js';
 import { activeReminders, dismissReminder } from '../reminders.js';
-import { fmtHM, applyStandard, dayDialog, toggleFiesta } from './month.js';
+import { fmtHM, applyStandard, dayDialog, toggleFiesta, fillDay } from './month.js';
 import { holidayFor } from '../calc.js';
 import { defaultPlace, bindPlaceChips, nearestPlace } from '../places.js';
 
@@ -50,6 +50,7 @@ export function render(root, app) {
   const evals = focus?.normEvals || [];
   const hol = focus?.slices?.find((s) => s.holiday)?.holiday;
   const reminders = activeReminders(app);
+  const missing = contract ? missingDays(app, st, today) : [];
   // Fiesta azi: după locul zilei (sau locul obișnuit), altfel după contract.
   const fPlaceId = focus?.shift?.locationId || defaultPlace(app);
   const fPlace = fPlaceId && app.store.get(fPlaceId);
@@ -92,6 +93,10 @@ export function render(root, app) {
     </div>
   </section>
   ${actions}
+  ${missing.length ? `<section class="panel missing"><header><h2>${missing.length === 1 ? 'O zi netrecută' : missing.length + ' zile netrecute'}</h2></header>
+    ${missing.map((d) => `<div class="mday"><div class="grow"><b>${esc(fmtDate(d, { long: true }))}</b>${holidayFor(st, fCtx, d) ? `<div class="small" style="color:var(--holiday)">${esc(holidayFor(st, fCtx, d).name)}</div>` : ''}</div>
+      <div class="mbtns"><button class="btn-sm btn-action" data-fill="${d}">Standard</button><button class="fpill" data-fillf="${d}">${icon('star')} Fiesta</button><button class="btn-sm" data-other="${d}">Altfel…</button></div></div>`).join('')}
+    <p class="small muted">Standard = ${esc(std.start)}–${esc(std.end)} cu pauză. Fiesta = la fel, dar toate orele sunt extra.</p></section>` : ''}
   <div class="row">
     ${status !== 'idle' && status !== 'done' ? `<button class="btn-sm" data-act="note">${icon('note')} Observație</button>` : `<button class="btn-sm" data-act="prod">${icon('plus')} Producție</button>`}
     <button class="btn-sm" data-act="manual">${icon('edit')} ${focus ? 'Corectează ziua' : 'Completează ziua manual'}</button>
@@ -116,6 +121,9 @@ export function render(root, app) {
   </section>
   ${focus?.shift?.notes ? `<section class="panel"><h2>Observații</h2><p style="white-space:pre-wrap">${esc(focus.shift.notes)}</p></section>` : ''}`;
 
+  root.querySelectorAll('[data-fill]').forEach((b) => { b.onclick = () => { fillDay(app, b.dataset.fill); toast(`${fmtDate(b.dataset.fill)}: trecut programul standard.`); app.refresh(); }; });
+  root.querySelectorAll('[data-fillf]').forEach((b) => { b.onclick = () => { fillDay(app, b.dataset.fillf, { fiesta: true }); toast(`${fmtDate(b.dataset.fillf)}: fiesta trecută – toate orele sunt extra.`); app.refresh(); }; });
+  root.querySelectorAll('[data-other]').forEach((b) => { b.onclick = () => dayDialog(app, b.dataset.other); });
   root.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => (b.dataset.act === 'fiesta' ? toggleFiesta(app, dayKey, fCtx).then((ch) => ch && app.refresh()) : b.dataset.act === 'startFiesta' ? startFiesta(app, dayKey, fCtx, fPlaceId) : handle(app, b.dataset.act, { focus, open })); });
   root.querySelectorAll('[data-prod]').forEach((b) => { b.onclick = () => editProduction(app, b.dataset.prod); });
   root.querySelectorAll('[data-dis]').forEach((b) => { b.onclick = () => { dismissReminder(b.dataset.dis); app.refresh(); }; });
@@ -197,6 +205,28 @@ async function pickActivity(app, { title, current, withTime = true, startLabel, 
 }
 
 /** Ora aleasă azi; dacă e în viitor cu peste 1 minut, înseamnă ieri (tură peste miezul nopții). */
+/** Zilele de lucru din ultimele 14 zile (până ieri) fără ore și fără zi liberă – doar după prima zi trecută vreodată. */
+function missingDays(app, st, today) {
+  const shifts = st.shifts.filter((x) => !x.deleted);
+  if (!shifts.length) return [];
+  const first = shifts.map((x) => x.date).sort()[0];
+  const c = app.activeContract();
+  const out = [];
+  for (let i = 14; i >= 1; i--) {
+    const d = addDays(today, -i);
+    if (d < first) continue;
+    const pol = resolvePolicy(st, c.id, d);
+    const wd = (pol?.schedule?.workDays || [1, 2, 3, 4, 5]).includes(dowOf(d));
+    if (!wd) continue;
+    if (shifts.some((x) => x.date === d)) continue;
+    if (st.absences.some((a) => !a.deleted && a.from <= d && (a.to || a.from) >= d)) continue;
+    const h = holidayFor(st, c, d);
+    if (h && h.status === 'confirmata' && (h.scope || 'national') === 'national') continue;
+    out.push(d);
+  }
+  return out;
+}
+
 /** Un singur buton: ziua de azi devine fiesta (toate orele extra) și pornește programul la ora din program. Pauza rămâne ca de obicei. */
 async function startFiesta(app, date, ctx, placeId) {
   try {

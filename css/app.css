@@ -330,3 +330,8 @@ details > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .fpill svg { width: 16px; height: 16px; }
 .fpill.on { background: var(--holiday); color: #fff; }
 .fiesta-row { display: flex; justify-content: center; margin-top: -2px; }
+.missing { border-left: 4px solid var(--warn, #c77700); }
+.mday { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mday:last-of-type { border-bottom: 0; }
+.mday .grow { min-width: 140px; }
+.mbtns { display: flex; gap: 6px; flex-wrap: wrap; }

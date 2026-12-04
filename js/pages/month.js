@@ -50,10 +50,27 @@ export async function toggleFiesta(app, date, ctx) {
 }
 
 /** Contextul pentru sărbători: locul obișnuit (țară/regiune/localitate), altfel contractul. */
+export function stdLabel(app) { const t = standardFor(app, app.activeContract()); return `${t.start}–${t.end}${t.breakStart ? `, pauză ${t.breakStart}–${t.breakEnd}` : ''}`; }
+
 export function fiestaCtx(app, placeId = defaultPlace(app)) {
   const c = app.activeContract() || {};
   const l = placeId && app.store.get(placeId);
   return l && l.country ? { ...c, country: l.country, region: l.region || '', locality: l.locality || '' } : c;
+}
+
+/** Ziua devine fiesta (confirmată) și, dacă nu are ore, se completează cu programul standard (cu pauză) → toate orele extra. */
+export function fillDay(app, date, { fiesta = false } = {}) {
+  if (fiesta) {
+    const ctx = fiestaCtx(app);
+    const h = holidayFor(app.state(), ctx, date);
+    if (!h) {
+      const where = ctx.locality || ctx.region || '';
+      app.store.put('holiday', { date, name: `Fiesta${where ? ' ' + where : ''}`, country: ctx.country || 'ES', scope: ctx.locality ? 'local' : ctx.region ? 'regional' : 'national',
+        region: ctx.region || '', locality: ctx.locality || '', status: 'confirmata', source: 'Marcat de tine' }, { reason: 'Marcat ca fiesta', undoable: false });
+    } else if (h.status !== 'confirmata') app.store.put('holiday', { id: h.id, status: 'confirmata' }, { reason: 'Confirmată de tine (fiesta)', undoable: false });
+  }
+  const has = app.store.list('shift').some((x) => x.date === date);
+  return has ? [] : applyStandard(app, [date], { locationId: defaultPlace(app) });
 }
 
 /** Fereastra „Fiesta”: alegi orice zi și o marchezi / confirmi / anulezi; vezi fiestele lunii. */
@@ -68,7 +85,9 @@ export async function fiestaDialog(app, date = app.today()) {
   };
   const barHtml = () => { const h = holidayFor(app.state(), ctx, d); const on = h && h.status === 'confirmata';
     return `<div class="row" style="align-items:center"><button type="button" class="fpill${on ? ' on' : ''}" id="fd-tog">${icon('star')} ${on ? 'Fiesta' : h ? 'Confirmă fiesta' : 'Marchează fiesta'}</button>
-      <span class="small muted">${on ? `${esc(h.name)} · toate orele sunt extra` : h ? `${esc(h.name)} · în calendar, neconfirmată` : 'zi obișnuită'}</span></div>`; };
+      <span class="small muted">${on ? `${esc(h.name)} · toate orele sunt extra` : h ? `${esc(h.name)} · în calendar, neconfirmată` : 'zi obișnuită'}</span></div>
+      ${d <= app.today() && !app.store.list('shift').some((x) => x.date === d) ? `<div class="note warn small" style="margin-top:8px">Ziua asta nu are ore trecute.</div>
+      <div class="row" style="margin-top:6px"><button type="button" class="btn-sm btn-action" id="fd-fill">${icon('check')} Trece ziua ca fiesta (${esc(stdLabel(app))})</button></div>` : ''}`; };
   await openDialog({
     title: 'Fiesta / sărbătoare',
     body: `<label class="f">Ziua<input type="date" id="fd-date" value="${d}"></label>
@@ -82,6 +101,7 @@ export async function fiestaDialog(app, date = app.today()) {
         el.querySelector('#fd-list').innerHTML = listHtml();
         el.querySelector('#fd-mt').textContent = `Fiestele din ${monthName(+d.slice(5, 7))}`;
         el.querySelector('#fd-tog').onclick = async () => { if (await toggleFiesta(app, d, ctx)) draw(); };
+        el.querySelector('#fd-fill')?.addEventListener('click', () => { const n = fillDay(app, d, { fiesta: true }).length; toast(n ? `${fmtDate(d)}: fiesta trecută cu programul standard – toate orele sunt extra.` : 'Ziua are deja ore.'); draw(); });
         el.querySelectorAll('[data-hd]').forEach((b) => { b.onclick = () => { d = b.dataset.hd; el.querySelector('#fd-date').value = d; draw(); }; });
       };
       el.querySelector('#fd-date').addEventListener('change', (e) => { if (e.target.value) { d = e.target.value; draw(); } });
@@ -133,7 +153,8 @@ function dayData(app, R, d) {
   const eff = shifts.reduce((t, c) => t + c.t.effMin, 0);
   const ot = shifts.reduce((t, c) => t + c.otMin, 0);
   const br = shifts.reduce((t, c) => t + c.t.breakMin, 0);
-  const hol = shifts.flatMap((c) => c.slices).find((s) => s.holiday)?.holiday || app.state().holidays.find((h) => !h.deleted && h.date === d && h.status === 'confirmata' && h.scope === 'national' && h.country === app.activeContract()?.country);
+  const hf = holidayFor(app.state(), fiestaCtx(app), d);
+  const hol = shifts.flatMap((c) => c.slices).find((s) => s.holiday)?.holiday || (hf && hf.status === 'confirmata' ? hf : null);
   const acts = [...new Set(shifts.flatMap((c) => c.slices.map((s) => s.activityId)).filter(Boolean))].map((id) => app.name(id));
   return { shifts, abs, eff, ot, br, hol, acts, open: shifts.some((c) => c.t.open) };
 }
@@ -186,7 +207,8 @@ export function render(root, app) {
         hours = `<b>−${fmtHM(a0.minutes)}</b>${unc ? `<em class="extra" style="background:var(--bad-soft);color:var(--bad)">neacoperită ${fmtHM(unc)}</em>` : '<em class="extra" style="background:var(--ok-soft);color:var(--ok)">din ore extra</em>'}`;
       }
     } else if (x.hol) {
-      main = `<span style="color:var(--holiday)">${esc(x.hol.name)}</span>`; sub = 'Sărbătoare legală';
+      main = `<span class="dtag hol">FIESTA</span> <span style="color:var(--holiday)">${esc(x.hol.name)}</span>`;
+      sub = d <= today ? 'fără ore trecute · atinge ca să le pui (dacă ai lucrat)' : 'Sărbătoare';
     } else main = `<span class="t none">${d > today ? '' : dow >= 6 || !std.workDays.includes(dow) ? 'Liber' : 'Necompletat'}</span>`;
     const dis = selecting && !selectable(d);
     return `<button class="${cls}" data-d="${d}" ${dis ? 'disabled' : ''} aria-label="${esc(fmtDate(d, { long: true }))}">
